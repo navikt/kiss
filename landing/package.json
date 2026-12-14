@@ -10,7 +10,7 @@
     "check": "astro check"
   },
   "dependencies": {
-    "@fontsource/source-sans-3": "^5.3.1",
+    "@fontsource/source-sans-3": "^5.3.2",
     "astro": "^7.4.2"
   },
   "devDependencies": {
