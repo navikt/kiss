@@ -8,6 +8,7 @@ import {
 	Detail,
 	Heading,
 	HStack,
+	LocalAlert,
 	Tabs,
 	Tag,
 	VStack,
@@ -46,6 +47,7 @@ export default function ApplikasjonDetalj() {
 		environments,
 		persistence,
 		oracleAuditSummaries,
+		oracleDataUnavailable,
 		oracleRoleAssessments,
 		latestOracleRoleCriticalityReview,
 		deploymentVerifications,
@@ -335,6 +337,15 @@ export default function ApplikasjonDetalj() {
 						)}
 					</HStack>
 				</Box>
+			)}
+
+			{oracleDataUnavailable && (
+				<LocalAlert status="warning">
+					<LocalAlert.Header>
+						<LocalAlert.Title>Noen Oracle-data er utilgjengelige</LocalAlert.Title>
+					</LocalAlert.Header>
+					<LocalAlert.Content>Vi kunne ikke hente data fra Oracle-revisjon. Prøv igjen senere.</LocalAlert.Content>
+				</LocalAlert>
 			)}
 
 			<Tabs

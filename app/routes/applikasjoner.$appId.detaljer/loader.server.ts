@@ -128,7 +128,7 @@ export async function loader({ request, params }: LoaderArgs) {
 		screeningQuestionsWithAnswers,
 		knownApps,
 		acknowledgmentsRaw,
-		allOracleInstances,
+		oracleInstanceCatalog,
 		oracleInstances,
 		deploymentVerifications,
 		manualGroups,
@@ -154,7 +154,10 @@ export async function loader({ request, params }: LoaderArgs) {
 		getScreeningQuestionsWithAnswersForApp(appId),
 		resolveAppNames([...referencedAppNames]),
 		getActiveAcknowledgments(appId),
-		getOracleInstances(),
+		getOracleInstances().catch(() => {
+			logger.warn("Kunne ikke hente Oracle-instanslisten for applikasjonsdetaljer", { appId })
+			return null
+		}),
 		canAccessReports ? getOracleInstancesForApp(appId) : Promise.resolve([]),
 		getDeploymentVerificationForAppWithFetch(appId),
 		getManualGroupsForApp(appId),
@@ -265,6 +268,7 @@ export async function loader({ request, params }: LoaderArgs) {
 		}
 	}
 
+	const allOracleInstances = oracleInstanceCatalog ?? []
 	const accessibleInstanceIds = new Set(
 		filterInstancesByAccess(allOracleInstances, user?.groups ?? []).map((i) => i.id),
 	)
@@ -372,6 +376,8 @@ export async function loader({ request, params }: LoaderArgs) {
 		environments: detail.environments,
 		persistence: detail.persistence,
 		oracleAuditSummaries,
+		oracleDataUnavailable:
+			oracleInstanceCatalog === null && (oraclePersistenceInstanceIds.size > 0 || totalOracleInstanceCount > 0),
 		oracleRoleAssessments: oracleRoleAssessmentsMap,
 		latestOracleRoleCriticalityReview: (() => {
 			if (!latestOracleRoleCriticalityReview) return null
