@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, ne, not, or } from "drizzle-orm"
+import { and, eq, exists, inArray, isNotNull, isNull, ne, not, notInArray, or } from "drizzle-orm"
 import { db } from "../connection.server"
 import {
 	routineControls,
@@ -32,6 +32,27 @@ export async function getRoutineIdsMissingApplicationLink(
 		.select({ id: routineScreeningQuestions.id })
 		.from(routineScreeningQuestions)
 		.where(and(eq(routineScreeningQuestions.routineId, routines.id), isNull(routineScreeningQuestions.archivedAt)))
+	const isUsableScreeningAnswer = (
+		value: typeof routineScreeningQuestions.choiceValue | typeof routines.screeningChoiceValue,
+	) =>
+		and(
+			ne(value, ""),
+			or(
+				notInArray(screeningQuestions.answerType, ["boolean", "single_choice"]),
+				exists(
+					db
+						.select({ id: screeningQuestionChoices.id })
+						.from(screeningQuestionChoices)
+						.where(
+							and(
+								eq(screeningQuestionChoices.questionId, screeningQuestions.id),
+								eq(screeningQuestionChoices.label, value),
+								isNull(screeningQuestionChoices.archivedAt),
+							),
+						),
+				),
+			),
+		)
 	const hasScreeningAnswerLink = exists(
 		db
 			.select({ id: screeningQuestions.id })
@@ -48,11 +69,11 @@ export async function getRoutineIdsMissingApplicationLink(
 				and(
 					availableQuestion,
 					or(
-						ne(routineScreeningQuestions.choiceValue, ""),
+						isUsableScreeningAnswer(routineScreeningQuestions.choiceValue),
 						and(
 							not(exists(currentScreeningLinks)),
 							eq(routines.screeningQuestionId, screeningQuestions.id),
-							ne(routines.screeningChoiceValue, ""),
+							isUsableScreeningAnswer(routines.screeningChoiceValue),
 						),
 					),
 				),

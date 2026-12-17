@@ -936,16 +936,18 @@ export default function RutineDetaljer() {
 								{userCanEdit && routine.status === "approved" && (
 									<BodyShort>Bruk «Kopier for endring» hvis du må endre en godkjent rutine.</BodyShort>
 								)}
+								{userCanEdit && (
+									<Link to={`/seksjoner/${section.slug}/screening`}>Åpne seksjonens screeningspørsmål</Link>
+								)}
 								{userCanAdmin ? (
 									<VStack gap="space-4">
 										<Link to={`/seksjoner/${section.slug}/regelsett`}>Åpne seksjonens regelsett</Link>
-										<Link to={`/admin/screening?seksjon=${encodeURIComponent(section.slug)}`}>
-											Åpne seksjonens screeningspørsmål
-										</Link>
+										<Link to="/admin/screening">Åpne globale screeningspørsmål</Link>
 									</VStack>
 								) : (
 									<BodyShort>
-										Kontakt en administrator for å endre regelsett eller screening.
+										Kontakt en administrator for å endre regelsett eller globale screeningspørsmål.
+										{!userCanEdit && " Kontakt en seksjonsansvarlig for å endre seksjonens screeningspørsmål."}
 										{!userCanEdit && " Kontakt en seksjonsansvarlig for å redigere rutinen."}
 									</BodyShort>
 								)}

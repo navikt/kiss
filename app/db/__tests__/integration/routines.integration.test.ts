@@ -1347,6 +1347,41 @@ describe("Routines integration tests", () => {
 			).toEqual(new Set([unlinked.id]))
 		})
 
+		it.each(["boolean", "single_choice"])(
+			"ignores archived %s answers without removing routine links",
+			async (answerType) => {
+				const { archiveChoice, unarchiveChoice } = await import("~/db/queries/screening.server")
+				const db = getTestDb()
+				const sectionId = await createTestSection("Security", "security")
+				const questionId = await createTestScreeningQuestion(sectionId, "Include routine?")
+				const choiceId = await createTestChoice(questionId, "Yes")
+				await createTestChoice(questionId, "No")
+				await db.execute(/* sql */ `UPDATE screening_questions SET status = 'approved', answer_type = '${answerType}'
+				WHERE id = '${questionId}'`)
+				const screeningLink = { questionId, choiceValue: "Yes" }
+				const direct = await createRoutine({
+					...routineInput(sectionId, "Direct"),
+					screeningQuestionLinks: [screeningLink],
+				})
+				const legacy = await createRoutine(routineInput(sectionId, "Legacy"))
+				await db.execute(/* sql */ `UPDATE routines SET screening_question_id = '${questionId}', screening_choice_value = 'Yes'
+				WHERE id = '${legacy.id}'`)
+				const sectionWide = await createRoutine({
+					...routineInput(sectionId, "Section-wide"),
+					appliesToAllInSection: true,
+					screeningQuestionLinks: [screeningLink],
+				})
+				const ids = [direct.id, legacy.id, sectionWide.id]
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set())
+
+				await archiveChoice(choiceId, "Z990001")
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set([direct.id, legacy.id]))
+
+				await unarchiveChoice(choiceId, "Z990001")
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set())
+			},
+		)
+
 		it("recognizes screening configuration and an active ruleset before any answers exist", async () => {
 			const db = getTestDb()
 			const sectionId = await createTestSection("Security", "security")
