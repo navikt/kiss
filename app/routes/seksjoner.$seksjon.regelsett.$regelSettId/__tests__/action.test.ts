@@ -10,17 +10,19 @@ vi.mock("~/lib/auth.server", () => ({
 
 const mockHasAnySectionRole = vi.fn()
 const mockRequireAnySectionRole = vi.fn()
+const mockRequireAdmin = vi.fn()
 vi.mock("~/lib/authorization.server", () => ({
 	hasAnySectionRole: mockHasAnySectionRole,
 	hasExactRoleForSection: vi.fn(),
 	isAdmin: vi.fn(),
-	requireAdmin: vi.fn(),
+	requireAdmin: mockRequireAdmin,
 	requireAnySectionRole: mockRequireAnySectionRole,
 }))
 
 const mockGetRulesetMeta = vi.fn()
 const mockCopyRuleset = vi.fn()
 const mockCopyRulesetToSection = vi.fn()
+const mockLinkRoutineToRuleset = vi.fn()
 vi.mock("~/db/queries/rulesets.server", () => ({
 	approveRuleset: vi.fn(),
 	copyRuleset: mockCopyRuleset,
@@ -28,7 +30,7 @@ vi.mock("~/db/queries/rulesets.server", () => ({
 	getRulesetDetail: vi.fn(),
 	getRulesetMeta: mockGetRulesetMeta,
 	getRulesetNamesByIds: vi.fn().mockResolvedValue(new Map()),
-	linkRoutineToRuleset: vi.fn(),
+	linkRoutineToRuleset: mockLinkRoutineToRuleset,
 	replaceRuleset: vi.fn(),
 	unlinkRoutineFromRuleset: vi.fn(),
 }))
@@ -96,10 +98,53 @@ function callAction(formData: FormData) {
 
 beforeEach(() => {
 	vi.clearAllMocks()
+	mockRequireAnySectionRole.mockReset()
+	mockRequireAdmin.mockReset()
 	mockRequireAuthenticatedUser.mockResolvedValue(fakeUser)
 	mockGetSectionBySlug.mockResolvedValue(fakeSection)
 	mockGetRulesetMeta.mockResolvedValue(fakeMeta)
 	mockGetSections.mockResolvedValue([])
+})
+
+describe("link-routine intent", () => {
+	function linkRoutine() {
+		const fd = new FormData()
+		fd.set("intent", "link-routine")
+		fd.set("routineId", "routine-1")
+		return callAction(fd)
+	}
+
+	it("allows a section editor who is not an administrator to link a routine to a draft", async () => {
+		mockRequireAdmin.mockImplementation(() => {
+			throw new Response("Ingen tilgang", { status: 403 })
+		})
+		mockGetRulesetMeta.mockResolvedValue({ ...fakeMeta, status: "draft" })
+		mockLinkRoutineToRuleset.mockResolvedValue(true)
+
+		await expect(linkRoutine()).resolves.toMatchObject({ data: { success: true } })
+		expect(mockRequireAnySectionRole).toHaveBeenCalledWith(fakeUser, fakeSection.id)
+		expect(mockLinkRoutineToRuleset).toHaveBeenCalledWith("ruleset-1", "routine-1", "Z990001")
+	})
+
+	it("rejects linking without access to the section", async () => {
+		mockRequireAnySectionRole.mockImplementation(() => {
+			throw new Response("Ingen tilgang", { status: 403 })
+		})
+		mockGetRulesetMeta.mockResolvedValue({ ...fakeMeta, status: "draft" })
+
+		await expect(linkRoutine()).rejects.toMatchObject({ status: 403 })
+		expect(mockLinkRoutineToRuleset).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		{ ...fakeMeta, status: "active" },
+		{ ...fakeMeta, status: "draft", archivedAt: new Date() },
+	])("rejects linking to a ruleset that is not an editable draft", async (meta) => {
+		mockGetRulesetMeta.mockResolvedValue(meta)
+
+		await expect(linkRoutine()).resolves.toMatchObject({ data: { success: false } })
+		expect(mockLinkRoutineToRuleset).not.toHaveBeenCalled()
+	})
 })
 
 describe("copy-to-section intent", () => {
