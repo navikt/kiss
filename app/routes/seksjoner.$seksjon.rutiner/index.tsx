@@ -20,6 +20,7 @@ import { FrequencyDisplay } from "~/components/FrequencyDisplay"
 import { PriorityTag } from "~/components/PriorityTag"
 import { RouteErrorBoundary } from "~/components/RouteErrorBoundary"
 import { getAllControls } from "~/db/queries/framework.server"
+import { getRoutineIdsMissingApplicationLink } from "~/db/queries/routine-application-links.server"
 import { getRoutinesForSection } from "~/db/queries/routines.server"
 import { getSectionBySlug } from "~/db/queries/sections.server"
 import {
@@ -47,10 +48,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	const [routines, allControls] = await Promise.all([getRoutinesForSection(section.id), getAllControls()])
+	const missingLinkIds = await getRoutineIdsMissingApplicationLink(
+		section.id,
+		routines.map((routine) => routine.id),
+	)
 
 	return data({
 		section,
-		routines,
+		routines: routines.map((routine) => ({ ...routine, missingApplicationLink: missingLinkIds.has(routine.id) })),
 		allControls,
 		canEditRoutines: user ? hasAnySectionRole(user, section.id) : false,
 	})
@@ -370,6 +375,11 @@ export default function SeksjonRutinerIndex() {
 											{routine.status === "archived" && (
 												<Tag variant="neutral" size="xsmall">
 													Arkivert
+												</Tag>
+											)}
+											{routine.missingApplicationLink && (
+												<Tag variant="warning" size="xsmall">
+													Mangler kobling
 												</Tag>
 											)}
 										</HStack>

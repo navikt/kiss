@@ -72,6 +72,7 @@ const { routineReviewActivities } = await import("~/db/schema/routines")
 const { recordManualEvidenceUpload } = await import("~/db/queries/evidence-downloads.server")
 
 const { getRoutineDeadlinesWithControls } = await import("~/db/queries/routine-deadlines.server")
+const { getRoutineIdsMissingApplicationLink } = await import("~/db/queries/routine-application-links.server")
 const { upsertUser } = await import("~/db/queries/users.server")
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -1296,6 +1297,131 @@ describe("Routines integration tests", () => {
 
 	// ─── Eligibility ─────────────────────────────────────────────────────
 
+	describe("Missing application links", () => {
+		function routineInput(sectionId: string, name: string): Parameters<typeof createRoutine>[0] {
+			return {
+				sectionId,
+				name,
+				description: null,
+				frequency: null,
+				responsibleRole: null,
+				appliesToAllInSection: false,
+				persistenceLinks: [],
+				screeningQuestionId: null,
+				screeningChoiceValue: null,
+				controlIds: [],
+				technologyElementIds: [],
+				createdBy: "Z990001",
+			}
+		}
+
+		it("only warns about missing configuration, even when the section has no applications", async () => {
+			const sectionId = await createTestSection("Security", "security")
+			const technologyId = await createTestTechElement("Applikasjon")
+			const { rows } = await getTestDb().execute(
+				/* sql */ `INSERT INTO framework_controls (control_id) VALUES ('K-TEST.01') RETURNING id`,
+			)
+			const controlId = (rows[0] as { id: string }).id
+			const unlinked = await createRoutine({
+				...routineInput(sectionId, "Only technology and control"),
+				technologyElementIds: [technologyId],
+				controlIds: [controlId],
+			})
+			const configured = await Promise.all([
+				createRoutine({ ...routineInput(sectionId, "All apps"), appliesToAllInSection: true }),
+				createRoutine({
+					...routineInput(sectionId, "Section routine"),
+					isSectionRoutine: true,
+					sectionRoutineOwnerRole: "Teknologileder",
+				}),
+				createRoutine({
+					...routineInput(sectionId, "Database classification"),
+					persistenceLinks: [{ persistenceType: null, dataClassification: "critical" }],
+				}),
+				createRoutine({ ...routineInput(sectionId, "Entra groups"), groupClassifications: ["mine_tilganger"] }),
+				createRoutine({ ...routineInput(sectionId, "Oracle roles"), oracleRoleCriticalities: ["high"] }),
+			])
+
+			expect(
+				await getRoutineIdsMissingApplicationLink(sectionId, [unlinked.id, ...configured.map((r) => r.id)]),
+			).toEqual(new Set([unlinked.id]))
+		})
+
+		it.each(["boolean", "single_choice"])(
+			"ignores archived %s answers without removing routine links",
+			async (answerType) => {
+				const { archiveChoice, unarchiveChoice } = await import("~/db/queries/screening.server")
+				const db = getTestDb()
+				const sectionId = await createTestSection("Security", "security")
+				const questionId = await createTestScreeningQuestion(sectionId, "Include routine?")
+				const choiceId = await createTestChoice(questionId, "Yes")
+				await createTestChoice(questionId, "No")
+				await db.execute(/* sql */ `UPDATE screening_questions SET status = 'approved', answer_type = '${answerType}'
+				WHERE id = '${questionId}'`)
+				const screeningLink = { questionId, choiceValue: "Yes" }
+				const direct = await createRoutine({
+					...routineInput(sectionId, "Direct"),
+					screeningQuestionLinks: [screeningLink],
+				})
+				const legacy = await createRoutine(routineInput(sectionId, "Legacy"))
+				await db.execute(/* sql */ `UPDATE routines SET screening_question_id = '${questionId}', screening_choice_value = 'Yes'
+				WHERE id = '${legacy.id}'`)
+				const sectionWide = await createRoutine({
+					...routineInput(sectionId, "Section-wide"),
+					appliesToAllInSection: true,
+					screeningQuestionLinks: [screeningLink],
+				})
+				const ids = [direct.id, legacy.id, sectionWide.id]
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set())
+
+				await archiveChoice(choiceId, "Z990001")
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set([direct.id, legacy.id]))
+
+				await unarchiveChoice(choiceId, "Z990001")
+				expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set())
+			},
+		)
+
+		it("recognizes screening configuration and an active ruleset before any answers exist", async () => {
+			const db = getTestDb()
+			const sectionId = await createTestSection("Security", "security")
+			const questionId = await createTestScreeningQuestion(sectionId, "Include routine?")
+			const choiceId = await createTestChoice(questionId, "Yes")
+			await db.execute(/* sql */ `UPDATE screening_questions SET status = 'approved' WHERE id = '${questionId}'`)
+			const direct = await createRoutine({
+				...routineInput(sectionId, "Direct"),
+				screeningQuestionLinks: [{ questionId, choiceValue: "Yes" }],
+			})
+			const selectable = await createRoutine(routineInput(sectionId, "Selectable"))
+			const preset = await createRoutine(routineInput(sectionId, "Preset"))
+			const viaRuleset = await createRoutine(routineInput(sectionId, "Via ruleset"))
+			await db.execute(/* sql */ `
+				INSERT INTO framework_controls (control_id) VALUES ('K-TEST.01'), ('K-TEST.02');
+				INSERT INTO routine_controls (routine_id, control_id)
+					SELECT '${selectable.id}', id FROM framework_controls WHERE control_id = 'K-TEST.01';
+				INSERT INTO routine_controls (routine_id, control_id)
+					SELECT '${preset.id}', id FROM framework_controls WHERE control_id = 'K-TEST.02';
+				INSERT INTO screening_choice_effects (choice_id, control_id, effect, preset_routine_id)
+					SELECT '${choiceId}', id, 'select_routine', NULL FROM framework_controls WHERE control_id = 'K-TEST.01';
+				INSERT INTO screening_choice_effects (choice_id, control_id, effect, preset_routine_id)
+					SELECT '${choiceId}', id, 'preset_routine', '${preset.id}' FROM framework_controls WHERE control_id = 'K-TEST.02';
+				INSERT INTO rulesets (section_id, name, frequency, status, created_by, updated_by)
+					VALUES ('${sectionId}', 'Test Ruleset', 'quarterly', 'active', 'test', 'test');
+				INSERT INTO ruleset_routines (ruleset_id, routine_id, created_by)
+					SELECT id, '${viaRuleset.id}', 'test' FROM rulesets WHERE section_id = '${sectionId}';
+			`)
+			const ids = [direct.id, selectable.id, preset.id, viaRuleset.id]
+			expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set([viaRuleset.id]))
+
+			await db.execute(/* sql */ `UPDATE screening_questions SET ruleset_id =
+				(SELECT id FROM rulesets WHERE section_id = '${sectionId}') WHERE id = '${questionId}'`)
+			expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set())
+
+			await db.execute(/* sql */ `UPDATE screening_questions SET archived_at = NOW() WHERE id = '${questionId}'`)
+			expect(await getRoutineIdsMissingApplicationLink(sectionId, ids)).toEqual(new Set(ids))
+		})
+	})
+
 	describe("Eligibility", () => {
 		it("should find apps requiring routine based on screening answer", async () => {
 			const sectionId = await createTestSection("Security", "security")
@@ -1648,6 +1774,11 @@ describe("Routines integration tests", () => {
 			const apps = await getAppsRequiringRoutine(routine.id)
 			expect(apps).toHaveLength(1)
 			expect(apps[0].name).toBe("Selected App")
+			expect(await getRoutineIdsMissingApplicationLink(sectionId, [routine.id])).toEqual(new Set())
+
+			await db.execute(/* sql */ `UPDATE screening_routine_selections SET archived_at = NOW()
+				WHERE routine_id = '${routine.id}'`)
+			expect(await getRoutineIdsMissingApplicationLink(sectionId, [routine.id])).toEqual(new Set([routine.id]))
 		})
 
 		it("should find apps via appliesToAllInSection (Path 6)", async () => {

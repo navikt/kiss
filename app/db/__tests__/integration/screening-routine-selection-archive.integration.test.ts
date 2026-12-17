@@ -21,6 +21,12 @@ vi.mock("~/db/connection.server", () => ({
 	},
 }))
 
+// Keep the background compliance sync from racing with cleanup between tests.
+vi.mock("~/db/queries/application-controls.server", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("~/db/queries/application-controls.server")>()
+	return { ...actual, triggerSyncForSection: vi.fn() }
+})
+
 // Import AFTER mocking
 const { getAppsRequiringRoutine, getRoutineDeadlinesForAppByScreeningSelection, createRoutine } = await import(
 	"~/db/queries/routines.server"
