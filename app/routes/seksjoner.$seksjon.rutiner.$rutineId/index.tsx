@@ -10,6 +10,7 @@ import {
 	Label,
 	LocalAlert,
 	Modal,
+	ReadMore,
 	Select,
 	Table,
 	Tag,
@@ -24,6 +25,7 @@ import { PriorityTag } from "~/components/PriorityTag"
 import { RouteErrorBoundary } from "~/components/RouteErrorBoundary"
 import { UserDisplayName } from "~/components/UserDisplayName"
 import { getAuditLogForEntities, getAuditLogForEntity } from "~/db/queries/audit.server"
+import { getRoutineIdsMissingApplicationLink } from "~/db/queries/routine-application-links.server"
 import {
 	approveRoutine,
 	archiveRoutine,
@@ -137,6 +139,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	const [
 		reviews,
 		apps,
+		missingLinkIds,
 		followUpAppIds,
 		activityStepIds,
 		routineAuditLog,
@@ -149,7 +152,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		activityLinkAuditLog,
 	] = await Promise.all([
 		getReviewsForRoutine(rutineId),
-		getAppsRequiringRoutine(rutineId),
+		getAppsRequiringRoutine(rutineId, { routineData: routine }),
+		getRoutineIdsMissingApplicationLink(section.id, [rutineId]),
 		getRoutineFollowUpApplicationIds(rutineId),
 		getActivityStepIdsForRoutine(rutineId),
 		getAuditLogForEntity("routine", rutineId),
@@ -271,6 +275,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 		priorityUpdatedByName,
 		reviews: reviewsWithNames,
 		appsWithDeadlines,
+		missingApplicationLink: missingLinkIds.has(rutineId),
 		screeningQuestion,
 		descriptionHtml: renderMarkdown(routine.description),
 		userCanApprove,
@@ -420,6 +425,7 @@ export default function RutineDetaljer() {
 		priorityUpdatedByName,
 		reviews,
 		appsWithDeadlines,
+		missingApplicationLink,
 		descriptionHtml,
 		userCanApprove,
 		userCanAdmin,
@@ -882,10 +888,77 @@ export default function RutineDetaljer() {
 				<Heading size="medium" level="3">
 					Applikasjoner som krever denne rutinen
 				</Heading>
+				{missingApplicationLink && (
+					<LocalAlert status="warning">
+						<LocalAlert.Header>
+							<LocalAlert.Title as="h4">Ingen kobling til applikasjoner er satt opp</LocalAlert.Title>
+						</LocalAlert.Header>
+						<LocalAlert.Content>
+							<VStack gap="space-12">
+								<BodyShort>Velg en kobling som passer for applikasjonene rutinen skal gjelde for.</BodyShort>
+								<ReadMore header="Slik kobler du rutinen til applikasjoner">
+									<ul>
+										<li>
+											<strong>Alle applikasjoner i seksjonen:</strong> Velg «Gjelder alle applikasjoner i seksjonen» når
+											du redigerer rutinen.
+										</li>
+										<li>
+											<strong>Regelsett:</strong> Legg til rutinen under «Tilknyttede rutiner» i et utkast til
+											regelsett. Regelsettet må aktiveres og brukes i screening for at koblingen skal gjelde.
+										</li>
+										<li>
+											<strong>Screeningsvar:</strong> Koble rutinen til et bestemt svar på et screeningspørsmål.
+										</li>
+										<li>
+											<strong>Valg av rutine i screening:</strong> Sett opp et svaralternativ der rutinen kan velges
+											eller er forhåndsvalgt.
+										</li>
+										<li>
+											<strong>Database og dataklassifisering:</strong> Velg databasetype og/eller dataklassifisering når
+											du redigerer rutinen.
+										</li>
+										<li>
+											<strong>Entra ID-grupper:</strong> Velg tilgangsklassifisering for Entra ID-grupper når du
+											redigerer rutinen.
+										</li>
+										<li>
+											<strong>Oracle-roller:</strong> Velg kritikalitet for Oracle-roller når du redigerer rutinen.
+										</li>
+									</ul>
+									<BodyShort>
+										Valgte teknologielementer begrenser hvilke applikasjoner som omfattes, men kobler ikke rutinen til
+										applikasjoner på egen hånd.
+									</BodyShort>
+								</ReadMore>
+								{userCanEdit && routine.status !== "approved" && (
+									<Link to={`/seksjoner/${section.slug}/rutiner/${routine.id}/rediger`}>Rediger rutine</Link>
+								)}
+								{userCanEdit && routine.status === "approved" && (
+									<BodyShort>Bruk «Kopier for endring» hvis du må endre en godkjent rutine.</BodyShort>
+								)}
+								{userCanAdmin ? (
+									<VStack gap="space-4">
+										<Link to={`/seksjoner/${section.slug}/regelsett`}>Åpne seksjonens regelsett</Link>
+										<Link to={`/admin/screening?seksjon=${encodeURIComponent(section.slug)}`}>
+											Åpne seksjonens screeningspørsmål
+										</Link>
+									</VStack>
+								) : (
+									<BodyShort>
+										Kontakt en administrator for å endre regelsett eller screening.
+										{!userCanEdit && " Kontakt en seksjonsansvarlig for å redigere rutinen."}
+									</BodyShort>
+								)}
+							</VStack>
+						</LocalAlert.Content>
+					</LocalAlert>
+				)}
 				{appsWithDeadlines.length === 0 ? (
-					<Box padding="space-6" borderRadius="8" background="sunken">
-						<BodyShort>Ingen applikasjoner krever denne rutinen.</BodyShort>
-					</Box>
+					!missingApplicationLink && (
+						<Box padding="space-6" borderRadius="8" background="sunken">
+							<BodyShort>Ingen applikasjoner krever denne rutinen.</BodyShort>
+						</Box>
+					)
 				) : (
 					<Table>
 						<Table.Header>
