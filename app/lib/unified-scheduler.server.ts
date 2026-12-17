@@ -29,6 +29,7 @@
  *   - Sync-job retention:    every 24h (runs immediately if never run before)
  */
 
+import { ROOT_CONTEXT, SpanStatusCode, trace } from "@opentelemetry/api"
 import { logPoolStats } from "~/db/connection.server"
 import { getLastFinishedSyncJobAt, markStaleRunningSyncJobsAsFailed } from "~/db/queries/sync-jobs.server"
 import { runTrackedEntraTeamMemberSync } from "./entra-team-sync-jobs.server"
@@ -38,6 +39,7 @@ import { SYNC_JOB_TYPES, type SyncJobType } from "./sync-job-types"
 export const CYCLE_INTERVAL_MS = 5 * 60 * 1000 // 5 minutes — base cycle
 const INITIAL_DELAY_MS = 30 * 1000 // 30 seconds after startup
 const ONE_DAY_MS = 24 * 60 * 60 * 1000
+const tracer = trace.getTracer("kiss.scheduler")
 
 let running = false
 let timeoutId: ReturnType<typeof setTimeout> | null = null
@@ -211,17 +213,34 @@ const jobs: JobConfig[] = [
 const STALE_RUNNING_JOB_THRESHOLD_MS = 60 * 60 * 1000 // 1 time
 
 async function cleanupStaleRunningSyncJobs() {
-	try {
-		const olderThan = new Date(Date.now() - STALE_RUNNING_JOB_THRESHOLD_MS)
-		const { jobIds } = await markStaleRunningSyncJobsAsFailed(olderThan, "unified-scheduler")
-		if (jobIds.length > 0) {
-			logger.warn(
-				`[unified-scheduler] Ryddet opp ${jobIds.length} hengende "Pågår"-synkjobb(er) (sannsynlig pod-restart)`,
-			)
-		}
-	} catch (err) {
-		logger.error("[unified-scheduler] Kunne ikke rydde opp hengende synkjobber", err)
+	const olderThan = new Date(Date.now() - STALE_RUNNING_JOB_THRESHOLD_MS)
+	const { jobIds } = await markStaleRunningSyncJobsAsFailed(olderThan, "unified-scheduler")
+	if (jobIds.length > 0) {
+		logger.warn(
+			`[unified-scheduler] Ryddet opp ${jobIds.length} hengende "Pågår"-synkjobb(er) (sannsynlig pod-restart)`,
+		)
 	}
+}
+
+async function runJob(name: string, run: () => Promise<void>) {
+	await tracer.startActiveSpan(
+		`scheduler.${name}`,
+		{ attributes: { "job.name": name } },
+		ROOT_CONTEXT,
+		async (span) => {
+			const jobStart = Date.now()
+			try {
+				await run()
+				logger.info(`[unified-scheduler] ${name} finished in ${Date.now() - jobStart}ms`)
+			} catch (err) {
+				span.recordException(err instanceof Error ? err : String(err))
+				span.setStatus({ code: SpanStatusCode.ERROR })
+				logger.error(`[unified-scheduler] ${name} failed`, err)
+			} finally {
+				span.end()
+			}
+		},
+	)
 }
 
 async function runCycle() {
@@ -232,7 +251,7 @@ async function runCycle() {
 
 	// Kjøres alltid, uavhengig av hvilke enkeltjobber som er skrudd på — dette er
 	// en selvhelbredende sikkerhetsmekanisme, ikke en synk-funksjon i seg selv.
-	await cleanupStaleRunningSyncJobs()
+	await runJob("stale-sync-job-cleanup", cleanupStaleRunningSyncJobs)
 
 	for (const job of jobs) {
 		if (process.env[job.envVar] !== "true") continue
@@ -240,13 +259,7 @@ async function runCycle() {
 		const lastFinishedAt = await getLastFinishedSyncJobAt(job.jobType)
 		if (lastFinishedAt && Date.now() - lastFinishedAt.getTime() < job.minIntervalMs) continue
 
-		try {
-			const jobStart = Date.now()
-			await job.run()
-			logger.info(`[unified-scheduler] ${job.name} finished in ${Date.now() - jobStart}ms`)
-		} catch (err) {
-			logger.error(`[unified-scheduler] ${job.name} failed`, err)
-		}
+		await runJob(job.name, () => job.run())
 	}
 
 	logPoolStats("cycle-end")
