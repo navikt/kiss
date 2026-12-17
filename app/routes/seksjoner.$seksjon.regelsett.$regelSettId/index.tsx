@@ -117,8 +117,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 	}
 
 	// Load section routines for linking (exclude already-linked ones).
-	// Skip når brukeren ikke kan mutere (ikke-admin eller arkivert) for å unngå unødvendig DB-last.
-	const sectionRoutines = canMutate ? await getRoutinesForSection(section.id) : []
+	const sectionRoutines = canEditDraft ? await getRoutinesForSection(section.id) : []
 	const linkedRoutineIds = new Set(ruleset.linkedRoutines.map((r) => r.routineId))
 	const availableRoutines = sectionRoutines.filter((r) => !linkedRoutineIds.has(r.id))
 
@@ -342,7 +341,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 		}
 
 		case "link-routine": {
-			requireAdmin(authedUser)
+			requireAnySectionRole(authedUser, section.id)
 			const meta = await getRulesetMeta(regelSettId)
 			if (!meta || meta.sectionId !== section.id) {
 				throw data({ message: "Fant ikke regelsettet" }, { status: 404 })
@@ -609,7 +608,7 @@ export default function RegelsettDetalj() {
 					</section>
 				)}
 				{ruleset.linkedRoutines.length === 0 && <BodyLong>Ingen rutiner er koblet til dette regelsettet.</BodyLong>}
-				{canMutate && availableRoutines.length > 0 && (
+				{canEditDraft && availableRoutines.length > 0 && (
 					<Form method="post">
 						<input type="hidden" name="intent" value="link-routine" />
 						<HStack gap="space-4" align="end">
