@@ -71,7 +71,7 @@ jobs:
       image: ${{ steps.docker-push.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
-      - uses: nais/docker-build-push@7f0a293b04eebbd5ce0aa9c3900876202a7d906b # ratchet:nais/docker-build-push@v0
+      - uses: nais/docker-build-push@2cbd64fdee88210aa12d6e871b4672f036a55ee7 # ratchet:nais/docker-build-push@v0
         id: docker-push
         with:
           team: pensjon-revisjon
