@@ -119,9 +119,7 @@ export async function findAppsWithGitRepository(): Promise<Array<{ id: string; g
  * Bruker advisory lock for å forhindre parallell kjøring på tvers av pods.
  */
 export type GitHubSyncOutcome =
-	| { status: "success"; result: GitHubAccessSyncResult }
-	| { status: "not_configured" }
-	| { status: "lock_held" }
+	{ status: "success"; result: GitHubAccessSyncResult } | { status: "not_configured" } | { status: "lock_held" }
 
 export async function runGitHubAccessSync(performedBy = "github-access-sync"): Promise<GitHubSyncOutcome> {
 	if (!isGitHubAppConfigured()) {
