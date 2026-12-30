@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace } from "@opentelemetry/api"
 import winston from "winston"
 
 const isProd = process.env.NODE_ENV === "production"
@@ -70,6 +71,16 @@ const separateStackTrace = winston.format((info) => {
 	return info
 })
 
+const correlateTrace = winston.format((info) => {
+	const spanContext = trace.getActiveSpan()?.spanContext()
+	if (spanContext && isSpanContextValid(spanContext)) {
+		info.trace_id ??= spanContext.traceId
+		info.span_id ??= spanContext.spanId
+		info.trace_flags ??= spanContext.traceFlags.toString(16).padStart(2, "0")
+	}
+	return info
+})
+
 const winstonLogger = winston.createLogger({
 	level: "debug",
 	defaultMeta: { applicationVersion },
@@ -78,6 +89,7 @@ const winstonLogger = winston.createLogger({
 				winston.format.errors({ stack: true }),
 				winston.format.timestamp(),
 				separateStackTrace(),
+				correlateTrace(),
 				winston.format.json(),
 			)
 		: winston.format.combine(winston.format.colorize(), winston.format.simple()),
