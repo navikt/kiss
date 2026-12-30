@@ -69,14 +69,7 @@ export async function loader({ params }: Route.LoaderArgs) {
 }
 
 type SortKey =
-	| "appName"
-	| "team"
-	| "implemented"
-	| "partial"
-	| "notImplemented"
-	| "unanswered"
-	| "pct"
-	| "economySystem"
+	"appName" | "team" | "implemented" | "partial" | "notImplemented" | "unanswered" | "pct" | "economySystem"
 
 export default function SeksjonApplikasjoner() {
 	const { seksjon, seksjonName, apps, archivedApps, totalApps, totalImplemented, totalPartial, overallPercent } =

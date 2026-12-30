@@ -274,8 +274,7 @@ export interface PersonRef {
 }
 
 export type CreateSectionResult =
-	| { conflict: false; section: typeof sections.$inferSelect }
-	| { conflict: true; field: "slug" }
+	{ conflict: false; section: typeof sections.$inferSelect } | { conflict: true; field: "slug" }
 
 /**
  * Oppretter en seksjon med seksjonsleder og teknologileder i én atomisk

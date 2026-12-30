@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.0.x/schema.json",
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
 	"formatter": {
 		"enabled": true,
 		"indentStyle": "tab",
@@ -9,7 +9,7 @@
 	"linter": {
 		"enabled": true,
 		"rules": {
-			"recommended": true
+			"preset": "recommended"
 		}
 	},
 	"javascript": {
@@ -38,6 +38,16 @@
 		"includes": ["app/**", "*.ts", "*.tsx", "*.json", "*.css", "drizzle/meta/_journal.json", "!landing"]
 	},
 	"overrides": [
+		{
+			"includes": ["app/**/*.stories.tsx", "app/**/*.test.tsx"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noComponentHookFactories": "off"
+					}
+				}
+			}
+		},
 		{
 			"includes": ["drizzle/meta/_journal.json"],
 			"formatter": {
