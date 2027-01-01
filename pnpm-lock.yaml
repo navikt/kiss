@@ -62,8 +62,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0(supports-color@7.2.0)
       isbot:
-        specifier: ^5.2.6
-        version: 5.2.6
+        specifier: ^5.2.7
+        version: 5.2.7
       isomorphic-dompurify:
         specifier: ^4.10.0
         version: 4.10.0(@noble/hashes@2.5.1)
@@ -2975,8 +2975,8 @@ packages:
   isarray@1.0.0:
     resolution: {integrity: sha512-VLghIWNM6ELQzo7zwmcg0NmTVyWKYjvIeM83yjp0wRDTmUnrM678fQbcKBo6n2CJEF0szoG//ytg+TKla89ALQ==}
 
-  isbot@5.2.6:
-    resolution: {integrity: sha512-o2QvNgpEkbUBUiFaQ0rJyFV4ZArNNFalAFqbK0fKMLAs4icBnDYZQGpwF1jg4IkwlTE6DVcFSJBg9SnXS4fNWw==}
+  isbot@5.2.7:
+    resolution: {integrity: sha512-NrqLx09TSh8AjMhSH145yKBmOGHYLmy6KHkS4nQxQvT59CTYyiLYvCGksidlBgnUYZBdCY2bbwKJD6eZ0J/XVw==}
     engines: {node: '>=18'}
 
   isomorphic-dompurify@4.10.0:
@@ -5174,7 +5174,7 @@ snapshots:
       dedent: 1.7.2
       es-module-lexer: 2.3.2
       exit-hook: 5.1.0
-      isbot: 5.2.6
+      isbot: 5.2.7
       jsesc: 3.1.0
       lodash: 4.18.1
       p-map: 7.0.6
@@ -6577,7 +6577,7 @@ snapshots:
 
   isarray@1.0.0: {}
 
-  isbot@5.2.6: {}
+  isbot@5.2.7: {}
 
   isomorphic-dompurify@4.10.0(@noble/hashes@2.5.1):
     dependencies:
